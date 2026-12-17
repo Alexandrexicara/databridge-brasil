@@ -2,21 +2,24 @@
 
 Plataforma de portabilidade e integração de dados para pessoas e empresas.
 
-## Objetivo
+## Produto
 
-Conectar sistemas por integrações autorizadas (APIs), permitindo que titulares e organizações solicitem, acompanhem e auditem transferências. O fluxo prioritário é online; importação/exportação de arquivos é alternativa quando uma origem ou destino não oferece API compatível.
+O DataBridge prioriza transferências online entre APIs oficiais, com autorização e acompanhamento. CSV/JSON é alternativa quando um sistema não oferece integração direta.
 
 ## Monorepo
 
-- `apps/api`: API Node.js/TypeScript, autenticação, organizações, autorizações, auditoria e endpoints de transferência.
-- `apps/web`: aplicação web React/Vite.
-- `database/schema.sql`: schema PostgreSQL versionado.
-- `render.yaml`: configuração de serviço Render.
-- `netlify.toml`: configuração Netlify.
+- `apps/api`: API Node.js/TypeScript com PostgreSQL, autenticação, organizações, autorizações, pedidos LGPD, API keys, auditoria e rate limiting.
+- `apps/web`: aplicação React/Vite com cadastro, login e painel inicial.
+- `database/schema.sql`: schema completo e versionado.
+- `docs/`: arquitetura, conectores, privacidade, roadmap e implantação.
+
+## Banco de dados
+
+Projeto Neon dedicado `databridge-brasil`, PostgreSQL 17, região `aws-sa-east-1`, banco `databridge`. O schema já foi aplicado e conferido: 24 tabelas no schema público.
 
 ## Desenvolvimento
 
-Requisitos: Node.js 20+ e npm.
+Node.js 20+ e npm:
 
 ```bash
 npm install
@@ -26,11 +29,17 @@ npm run dev
 
 API: `http://localhost:4000` · Web: `http://localhost:5173`.
 
-## Variáveis
+## Variáveis de ambiente da API
 
-Configure `DATABASE_URL`, `JWT_SECRET` e `WEB_ORIGIN` no ambiente do backend. Nunca comite segredos.
+- `DATABASE_URL`
+- `JWT_SECRET`
+- `PLATFORM_ADMIN_EMAIL`
+- `WEB_ORIGIN`
+- `NODE_ENV`
 
-## Endpoints iniciais
+Nunca comite segredos.
+
+## Endpoints
 
 - `GET /health`
 - `GET /api/v1/connectors`
@@ -38,22 +47,26 @@ Configure `DATABASE_URL`, `JWT_SECRET` e `WEB_ORIGIN` no ambiente do backend. Nu
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/logout`
 - `GET /api/v1/me`
-- `POST /api/v1/organizations/:organizationId/authorizations`
-- `POST /api/v1/organizations/:organizationId/transfers`
-- `GET /api/v1/organizations/:organizationId/transfers`
-- `POST /api/v1/organizations/:organizationId/api-keys`
+- `GET/POST /api/v1/privacy/requests`
+- `GET /api/v1/organizations/:id/authorizations`
+- `POST /api/v1/organizations/:id/authorizations`
+- `POST /api/v1/organizations/:id/authorizations/:authorizationId/revoke`
+- `GET /api/v1/organizations/:id/transfers`
+- `POST /api/v1/organizations/:id/transfers`
+- `POST /api/v1/organizations/:id/api-keys`
 - `GET /api/v1/admin/overview`
 
 ## Estado real
 
-A fundação de autenticação, banco e gestão de autorizações está em desenvolvimento. O schema inicial já foi aplicado no projeto Neon dedicado. Os conectores externos ainda não estão ativos e o executor de transferência não está implantado. A API informa explicitamente quando uma operação ainda não pode mover dados.
+O banco foi provisionado e o schema aplicado. Cadastro, login, organizações, registros de autorização, pedidos de direitos dos titulares, auditoria e base de API keys estão implementados no código. O catálogo inicial está cadastrado.
 
-## Segurança e princípios
+Ainda não estão ativos: conectores de plataformas externas, worker que execute transferências reais, envio de e-mail para verificação/recuperação de senha, cobrança, MFA e implantação pública. A API não declara uma transferência como concluída sem confirmação de um conector real.
 
-- Senhas armazenadas com hash bcrypt.
-- Tokens de sessão armazenados como hash.
-- Chaves de API exibidas somente na criação e armazenadas como hash.
-- Autorização por organização e função.
-- Auditoria de ações relevantes.
-- Conectores somente por mecanismos autorizados.
-- Minimização e retenção limitada de dados.
+## Princípios
+
+- Senhas com bcrypt.
+- Hash de tokens de sessão e API keys.
+- Autorização por organização e papel.
+- Rate limiting em rotas da API.
+- Auditoria sem registrar payloads sensíveis.
+- Integrações somente por mecanismos oficiais e autorizados.

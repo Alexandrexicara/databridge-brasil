@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express, { NextFunction, Request, Response } from "express";
+import rateLimit from "express-rate-limit";
 import cors from "cors";
 import helmet from "helmet";
 import bcrypt from "bcryptjs";
@@ -31,6 +32,8 @@ app.use(cors({ origin: (origin, callback) => {
   return callback(new Error("Origin not allowed by CORS"));
 }, credentials: true }));
 app.use(express.json({ limit: "512kb" }));
+app.use("/api/v1/auth", rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-7", legacyHeaders: false }));
+app.use("/api/v1", rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }));
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const slugify = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
@@ -169,6 +172,48 @@ app.get("/api/v1/me", requireAuth, asyncRoute(async (req, res) => {
     [req.authUser!.id]
   );
   res.json({ user: req.authUser, organizations: result.rows });
+}));
+
+app.get("/api/v1/privacy/requests", requireAuth, asyncRoute(async (req, res) => {
+  const result = await db().query(
+    "SELECT id,request_type,status,details,created_at,completed_at FROM personal_data_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",
+    [req.authUser!.id]
+  );
+  res.json({ items: result.rows });
+}));
+
+app.post("/api/v1/privacy/requests", requireAuth, asyncRoute(async (req, res) => {
+  const parsed = z.object({
+    type: z.enum(["access","portability","correction","deletion","revocation"]),
+    details: z.record(z.unknown()).default({})
+  }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "INVALID_REQUEST", details: parsed.error.flatten() });
+  const result = await db().query(
+    "INSERT INTO personal_data_requests (user_id,request_type,details) VALUES ($1,$2,$3) RETURNING id,request_type,status,created_at",
+    [req.authUser!.id,parsed.data.type,JSON.stringify(parsed.data.details)]
+  );
+  await audit("privacy.request.created","privacy_request",result.rows[0].id,req.authUser!.id,null);
+  res.status(201).json({ request: result.rows[0] });
+}));
+
+app.get("/api/v1/organizations/:organizationId/authorizations", requireAuth, asyncRoute(async (req, res) => {
+  const member = await db().query("SELECT 1 FROM organization_members WHERE organization_id=$1 AND user_id=$2", [req.params.organizationId,req.authUser!.id]);
+  if (!member.rowCount && !req.authUser!.is_platform_admin) return res.status(403).json({ error: "FORBIDDEN" });
+  const result = await db().query(
+    "SELECT id,purpose,source_connector_key,destination_connector_key,categories,legal_basis,status,granted_at,expires_at,revoked_at,created_at FROM authorization_records WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 100",
+    [req.params.organizationId]
+  );
+  res.json({ items: result.rows });
+}));
+
+app.post("/api/v1/organizations/:organizationId/authorizations/:authorizationId/revoke", requireAuth, asyncRoute(async (req, res) => {
+  const result = await db().query(
+    "UPDATE authorization_records SET status='revoked',revoked_at=now() WHERE id=$1 AND organization_id=$2 AND user_id=$3 AND status='granted' RETURNING id,status,revoked_at",
+    [req.params.authorizationId,req.params.organizationId,req.authUser!.id]
+  );
+  if (!result.rowCount) return res.status(404).json({ error: "AUTHORIZATION_NOT_FOUND_OR_NOT_OWNED" });
+  await audit("authorization.revoked","authorization",req.params.authorizationId,req.authUser!.id,req.params.organizationId);
+  res.json({ authorization: result.rows[0] });
 }));
 
 app.get("/api/v1/organizations/:organizationId/transfers", requireAuth, asyncRoute(async (req, res) => {
