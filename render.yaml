@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: databridge-brasil-api
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build -w @databridge/api
+    startCommand: npm run start -w @databridge/api
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: WEB_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
