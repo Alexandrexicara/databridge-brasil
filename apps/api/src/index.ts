@@ -112,8 +112,8 @@ app.post("/api/v1/auth/register", asyncRoute(async (req, res) => {
     if (existing.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "EMAIL_ALREADY_REGISTERED" }); }
     const passwordHash = await bcrypt.hash(password, 12);
     const userResult = await client.query(
-      "INSERT INTO users (email,password_hash,full_name) VALUES ($1,$2,$3) RETURNING id,email,full_name,is_platform_admin",
-      [email.toLowerCase(),passwordHash,fullName]
+      "INSERT INTO users (email,password_hash,full_name,is_platform_admin) VALUES ($1,$2,$3,$4) RETURNING id,email,full_name,is_platform_admin",
+      [email.toLowerCase(),passwordHash,fullName,email.toLowerCase() === (process.env.PLATFORM_ADMIN_EMAIL ?? "").toLowerCase()]
     );
     const user = userResult.rows[0];
     const orgSlug = `${slugify(organizationName)}-${randomBytes(3).toString("hex")}`;
